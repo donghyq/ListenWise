@@ -91,7 +91,8 @@
     const hasKey = Boolean((settings.deepseekKey || "").trim());
     view.innerHTML = `
       <div class="hero">
-        <h1>把材料变成可听的播客</h1>
+        <p class="eyebrow">把材料变成声音</p>
+        <h1>听着听完一篇好材料</h1>
         <p>粘贴文章或上传音频，生成为你讲透的口播稿与音频。</p>
       </div>
       ${hasKey ? "" : `<div class="banner"><b>先配置模型 Key</b>生成讲稿需要 DeepSeek API Key，只存在本机。<div class="btn-row"><button class="btn small" data-nav="#/settings">去设置</button></div></div>`}
@@ -123,7 +124,7 @@
     const settings = await shengxiStore.getSettings();
     const asrReady = Boolean((settings.asrKey || "").trim());
     view.innerHTML = `
-      <div class="hero"><h1>新建项目</h1><p>粘贴文章正文，或上传一段音频转成逐字稿。</p></div>
+      <div class="hero"><p class="eyebrow">新建</p><h1 style="font-size:24px">新建项目</h1><p>粘贴文章正文，或上传一段音频转成逐字稿。</p></div>
       <div class="card">
         <div class="field"><label>项目名称</label><input id="new-name" placeholder="比如：九月合规简讯" /></div>
         <div class="field"><label>素材正文</label><textarea id="new-material" placeholder="把文章内容粘贴到这里…"></textarea>
@@ -195,7 +196,7 @@
     const doneSections = project.content?.done || {};
 
     view.innerHTML = `
-      <div class="hero"><h1 style="font-size:22px">${esc(project.name)}</h1>
+      <div class="hero"><p class="eyebrow">项目</p><h1 style="font-size:22px">${esc(project.name)}</h1>
         <p>${project.material.length.toLocaleString("zh-CN")} 字素材 · ${outlineDone ? project.outline.sections.length + " 节" : "未分章"}${contentDone ? " · " + chapters.length + " 章讲稿" : ""}${audioReady ? " · " + audioReady + " 章音频" : ""}</p></div>
 
       <section class="card step-card">
@@ -445,7 +446,7 @@
     player.chapters = chapters.map((chapter, index) => ({ ...chapter, index, audio: audioMap.get(index) || null }));
 
     view.innerHTML = `
-      <div class="hero"><h1 style="font-size:22px">${esc(project.name)}</h1><p>${chapters.length} 章 · ${audios.length} 章音频就绪</p></div>
+      <div class="hero"><p class="eyebrow">收听</p><h1 style="font-size:22px">${esc(project.name)}</h1><p>${chapters.length} 章 · ${audios.length} 章音频就绪</p></div>
       <section class="card player-card">
         <div class="player-chapter" id="player-title">选择一章开始收听</div>
         <div class="player-meta" id="player-meta">${audios.length ? "点下方章节播放" : "还没有音频：回到项目页点「生成全部音频」"}</div>
@@ -571,7 +572,7 @@
     const settings = await shengxiStore.getSettings();
     const asrProvider = settings.asrProvider || "groq";
     view.innerHTML = `
-      <div class="hero"><h1>设置</h1><p>所有 key 只保存在这台设备上，不上传任何服务器。</p></div>
+      <div class="hero"><p class="eyebrow">设置</p><h1 style="font-size:24px">设置</h1><p>所有 key 只保存在这台设备上，不上传任何服务器。</p></div>
       <details class="settings-group" open>
         <summary>模型服务（DeepSeek）</summary>
         <div class="body">
