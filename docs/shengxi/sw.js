@@ -1,6 +1,6 @@
 /* Service Worker：只缓存应用外壳，保证离线也能打开界面（数据本来就在 IndexedDB 里）。 */
 
-const CACHE = "shengxi-shell-v3";
+const CACHE = "shengxi-shell-v4";
 const SHELL = [
   "./",
   "index.html",

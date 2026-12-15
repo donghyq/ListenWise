@@ -5,18 +5,36 @@
 const shengxiLLM = (() => {
   "use strict";
 
-  const DEFAULT_BASE_URL = "https://api.deepseek.com";
   const DEFAULT_MODEL = "deepseek-chat";
+
+  // 与桌面端「模型由你选择」一致的思路：服务商预设 + 自定义兼容接口
+  const PROVIDERS = {
+    deepseek: { label: "DeepSeek", baseUrl: "https://api.deepseek.com", models: [["deepseek-chat", "deepseek-chat（通用）"], ["deepseek-reasoner", "deepseek-reasoner（推理）"]] },
+    openai: { label: "OpenAI", baseUrl: "https://api.openai.com/v1", models: [["gpt-4.1-mini", "gpt-4.1-mini（便宜快）"], ["gpt-4o", "gpt-4o（更强）"], ["gpt-4o-mini", "gpt-4o-mini"]] },
+    custom: { label: "兼容接口 / 企业网关", baseUrl: "", models: [] },
+  };
+
+  function resolveProvider(settings) {
+    const provider = settings.llmProvider || "deepseek";
+    const preset = PROVIDERS[provider] || PROVIDERS.deepseek;
+    return {
+      provider,
+      baseUrl: (settings.deepseekBaseUrl || preset.baseUrl || "").replace(/\/+$/, ""),
+      model: settings.deepseekModel || preset.models?.[0]?.[0] || DEFAULT_MODEL,
+    };
+  }
 
   async function chat(messages, { temperature = 0.55, maxTokens = 8000, stream = false, onDelta, signal } = {}) {
     const settings = await shengxiStore.getSettings();
     const apiKey = (settings.deepseekKey || "").trim();
-    if (!apiKey) throw new Error("还没配置 DeepSeek API Key，先到「设置」里填上。");
-    const response = await fetch(`${(settings.deepseekBaseUrl || DEFAULT_BASE_URL).replace(/\/+$/, "")}/chat/completions`, {
+    if (!apiKey) throw new Error("还没配置模型 API Key，先到「设置」里填上。");
+    const config = resolveProvider(settings);
+    if (!config.baseUrl) throw new Error("还没填模型服务的 Base URL，先到「设置」里补上。");
+    const response = await fetch(`${config.baseUrl}/chat/completions`, {
       method: "POST",
       headers: { "Content-Type": "application/json", Authorization: "Bearer " + apiKey },
       body: JSON.stringify({
-        model: settings.deepseekModel || DEFAULT_MODEL,
+        model: config.model,
         messages,
         temperature,
         max_tokens: maxTokens,
@@ -30,9 +48,9 @@ const shengxiLLM = (() => {
         const body = await response.json();
         detail = body?.error?.message || "";
       } catch (_) { /* 响应体不是 JSON */ }
-      if (response.status === 401) throw new Error("DeepSeek API Key 无效或已过期，请到「设置」检查。");
-      if (response.status === 402) throw new Error("DeepSeek 账户余额不足，请充值后再试。");
-      if (response.status === 429) throw new Error("DeepSeek 请求太频繁，稍等几秒再试。");
+      if (response.status === 401) throw new Error("模型 API Key 无效或已过期，请到「设置」检查。");
+      if (response.status === 402) throw new Error("模型账户余额不足，请充值后再试。");
+      if (response.status === 429) throw new Error("请求太频繁，稍等几秒再试。");
       throw new Error("模型请求失败（" + response.status + "）" + (detail ? "：" + detail : ""));
     }
     if (!stream) {
@@ -219,5 +237,5 @@ const shengxiLLM = (() => {
     return chapters;
   }
 
-  return { chat, generateOutline, generateOpening, generateSection, parseChapters, spokenText, stripWrittenMarkers };
+  return { chat, generateOutline, generateOpening, generateSection, parseChapters, spokenText, stripWrittenMarkers, PROVIDERS, resolveProvider };
 })();

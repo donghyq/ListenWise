@@ -225,3 +225,14 @@ details.settings-group .body { padding: 4px 0 17px; }
   margin: 0 0 10px; color: var(--tea-light);
   font: 500 11px/1.4 var(--mono); letter-spacing: .32em; text-transform: uppercase;
 }
+
+/* ---- 主页 hero（对齐桌面版） ---- */
+
+.hero h1 { font-weight: 500; line-height: 1.35; letter-spacing: .03em; }
+.hero h1 em { color: var(--tea); font-style: normal; }
+.hero-description { margin: 14px 0 0; color: var(--ink-soft); font-size: 14px; line-height: 1.9; letter-spacing: .04em; }
+.hero-actions { margin-top: 20px; }
+.hero-actions .btn { width: auto; padding: 11px 26px; }
+.btn-arrow { font-family: Georgia, serif; margin-left: 2px; }
+.shelf-head { padding: 30px 4px 4px; }
+.shelf-head h2 { margin: 0; font-size: 21px; font-weight: 500; letter-spacing: .06em; line-height: 1.5; }

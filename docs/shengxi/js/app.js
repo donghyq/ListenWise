@@ -91,12 +91,13 @@
     const hasKey = Boolean((settings.deepseekKey || "").trim());
     view.innerHTML = `
       <div class="hero">
-        <p class="eyebrow">把材料变成声音</p>
-        <h1>听着听完一篇好材料</h1>
-        <p>粘贴文章或上传音频，生成为你讲透的口播稿与音频。</p>
+        <p class="eyebrow">声息 · 把稍后读，真的读完</p>
+        <h1>把没有时间读完的东西，<br/><em>带到路上。</em></h1>
+        <p class="hero-description">好文章存进收藏夹，就慢慢变成了「等有空再看」。只是这个「有空」，常常并不会真的出现。丢进声息：长文拆成一节一节的小课，地铁上读一节，睡觉前听一节。读到哪儿，它都替你记着。</p>
+        <div class="hero-actions"><a class="btn" href="#/new">开始整理 <span class="btn-arrow">→</span></a></div>
       </div>
-      ${hasKey ? "" : `<div class="banner"><b>先配置模型 Key</b>生成讲稿需要 DeepSeek API Key，只存在本机。<div class="btn-row"><button class="btn small" data-nav="#/settings">去设置</button></div></div>`}
-      ${projects.length ? projects.map(project => {
+      ${hasKey ? "" : `<div class="banner"><b>先配置模型 Key</b>生成讲稿需要连接模型服务（DeepSeek / OpenAI / 兼容接口），Key 只存在本机。<div class="btn-row"><button class="btn small" data-nav="#/settings">去设置</button></div></div>`}
+      ${projects.length ? `<div class="shelf-head"><p class="eyebrow">我的书架</p><h2>把存下来的东西，<br/>再遇见一次。</h2></div>` + projects.map(project => {
         const chapters = project.content ? shengxiLLM.parseChapters(project.content.markdown).length : 0;
         const status = project.content
           ? `<span class="chip good">${chapters} 章</span>`
@@ -150,10 +151,16 @@
       if (!name) { toast("先给项目起个名字"); return; }
       if (text.length < 50) { toast("素材正文太短了（至少 50 字）"); return; }
       setBusy("creating", true);
-      const project = shengxiStore.newProject(name);
-      project.material = text;
-      await shengxiStore.saveProject(project);
-      navigate("#/p/" + project.id);
+      try {
+        const project = shengxiStore.newProject(name);
+        project.material = text;
+        await shengxiStore.saveProject(project);
+        navigate("#/p/" + project.id);
+      } catch (error) {
+        toast(error.message, 5000);
+      } finally {
+        setBusy("creating", false);   // 不复位的话，回「新建」页后永远建不了第二个项目
+      }
     });
     if (asrReady) bindASRFlow();
   }
@@ -193,8 +200,6 @@
     const contentDone = chapters.length > 0;
     const contentBusy = busy.content;
     const audioBusy = busy.audio;
-    const doneSections = project.content?.done || {};
-
     view.innerHTML = `
       <div class="hero"><p class="eyebrow">项目</p><h1 style="font-size:22px">${esc(project.name)}</h1>
         <p>${project.material.length.toLocaleString("zh-CN")} 字素材 · ${outlineDone ? project.outline.sections.length + " 节" : "未分章"}${contentDone ? " · " + chapters.length + " 章讲稿" : ""}${audioReady ? " · " + audioReady + " 章音频" : ""}</p></div>
@@ -271,6 +276,8 @@
 
   async function outlineFlow(project) {
     if (busy.outline) return;
+    // 重新分章会让旧讲稿和音频作废，先确认（不是静默删除）
+    if (project.outline && project.content && !confirm("重新分章会让现有讲稿和音频失效并清空。确定继续？")) return;
     setBusy("outline", true);
     renderProject(project.id);
     try {
@@ -288,14 +295,27 @@
       toast(error.message, 5000);
     } finally {
       setBusy("outline", false);
-      renderProject(project.id);
+      rerenderProject(project.id);
     }
   }
 
-  async function contentFlow(project) {
+  // 只在用户还停留在这个项目页时才重渲染；否则不抢走当前页面
+  function rerenderProject(projectId) {
+    if (location.hash === "#/p/" + projectId) renderProject(projectId);
+  }
+
+  async function contentFlow(project, force = false) {
     if (busy.content) return;
     const sections = project.outline?.sections || [];
     if (!sections.length) { toast("先生成大纲"); return; }
+    // 「重新生成讲稿」不能是空操作：清掉旧的逐节结果从头写（响应用户意图）
+    const hasDone = project.content && Object.keys(project.content.done || {}).length > 0;
+    if ((force || hasDone) && project.content?.markdown) {
+      if (!confirm("重新生成会丢掉现有讲稿（音频也需要重新生成）。确定继续？")) return;
+      project.content = { markdown: "", chapters: [], done: {}, status: "draft" };
+      const audios = await shengxiStore.audiosByProject(project.id);
+      await Promise.all(audios.map(audio => shengxiStore.deleteAudio(audio.id)));
+    }
     setBusy("content", true);
     project.content = project.content || { markdown: "", chapters: [], done: {}, status: "draft" };
     project.content.done = project.content.done || {};
@@ -356,7 +376,7 @@
       toast(error.message + "（已完成的章节已保存，重试会从断点继续）", 6000);
     } finally {
       setBusy("content", false);
-      renderProject(project.id);
+      rerenderProject(project.id);
     }
   }
 
@@ -415,7 +435,7 @@
       else toast("全部音频生成完成");
     } finally {
       setBusy("audio", false);
-      renderProject(project.id);
+      rerenderProject(project.id);
     }
   }
 
@@ -495,7 +515,10 @@
       if (!chapter) return;
       if (!chapter.audio) { toast("这一章还没有生成音频"); return; }
       player.index = index;
-      audio.src = URL.createObjectURL(chapter.audio.blob);
+      // 换源前先回收旧的 blob URL，否则连续切章会漏内存
+      if (currentAudioUrl) URL.revokeObjectURL(currentAudioUrl);
+      currentAudioUrl = URL.createObjectURL(chapter.audio.blob);
+      audio.src = currentAudioUrl;
       audio.playbackRate = Number(localStorage.getItem("shengxi-rate") || 1);
       const saved = Number(localStorage.getItem(posKey(index)) || 0);
       const resume = saved > 3 && chapter.audio.duration && saved < chapter.audio.duration - 5;
@@ -571,14 +594,31 @@
   async function renderSettings() {
     const settings = await shengxiStore.getSettings();
     const asrProvider = settings.asrProvider || "groq";
+    const llmProvider = settings.llmProvider || "deepseek";
+    const llmConfig = shengxiLLM.resolveProvider(settings);
+    const preset = shengxiLLM.PROVIDERS[llmProvider] || shengxiLLM.PROVIDERS.deepseek;
+    const modelIsPreset = preset.models.some(([value]) => value === llmConfig.model);
+    const modelOptions = preset.models.map(([value, label]) => `<option value="${value}" ${llmConfig.model === value ? "selected" : ""}>${label}</option>`).join("")
+      + `<option value="custom" ${modelIsPreset ? "" : "selected"}>自定义模型…</option>`;
     view.innerHTML = `
       <div class="hero"><p class="eyebrow">设置</p><h1 style="font-size:24px">设置</h1><p>所有 key 只保存在这台设备上，不上传任何服务器。</p></div>
       <details class="settings-group" open>
-        <summary>模型服务（DeepSeek）</summary>
+        <summary>模型服务（生成讲稿用）</summary>
         <div class="body">
-          <div class="field"><label>API Key</label><input id="deepseek-key" type="password" placeholder="sk-…" value="${esc(settings.deepseekKey || "")}" /></div>
-          <div class="field"><label>模型</label><input id="deepseek-model" placeholder="deepseek-chat" value="${esc(settings.deepseekModel || "")}" /></div>
-          <div class="hint">在 platform.deepseek.com 创建，格式 sk- 开头。</div>
+          <div class="field"><label>服务商</label>
+            <select id="llm-provider">
+              ${Object.entries(shengxiLLM.PROVIDERS).map(([value, provider]) => `<option value="${value}" ${llmProvider === value ? "selected" : ""}>${provider.label}</option>`).join("")}
+            </select>
+          </div>
+          <div class="field"><label>API Key</label><input id="deepseek-key" type="password" placeholder="粘贴 API Key，仅保存于本机" value="${esc(settings.deepseekKey || "")}" /></div>
+          <div class="field" id="model-field"><label>模型</label>
+            <select id="deepseek-model">${modelOptions}</select>
+          </div>
+          <div class="field" id="custom-model-field" ${modelIsPreset ? "hidden" : ""}><label>自定义模型名称</label><input id="deepseek-model-custom" placeholder="例如：deepseek-chat" value="${esc(modelIsPreset ? "" : (settings.deepseekModel || ""))}" /></div>
+          <div class="field" id="base-url-field"><label>Base URL</label><input id="deepseek-base-url" placeholder="${preset.baseUrl || "https://api.example.com/v1"}" value="${esc(settings.deepseekBaseUrl || "")}" /></div>
+          <div class="hint" id="provider-hint">${llmProvider === "deepseek" ? "在 platform.deepseek.com 创建 Key，格式 sk- 开头。" : "填入对应服务商的 Key；Base URL 留空则用默认地址。"}</div>
+          <div class="btn-row"><button class="btn ghost small" id="test-llm">测试连接</button></div>
+          <div class="loading-line" id="llm-test-line" hidden><span class="spinner"></span><span></span></div>
         </div>
       </details>
       <details class="settings-group">
@@ -614,16 +654,50 @@
       <div class="card"><button class="btn" id="save-settings">保存设置</button></div>
       <p class="muted" style="text-align:center;font-size:12px">声息手机版 · 数据仅存本地<br/>清除浏览器数据会删除全部项目与音频</p>
     `;
-    $("#save-settings").addEventListener("click", async () => {
-      await shengxiStore.saveSettings({
+    const collectSettings = () => {
+      const selectedModel = $("#deepseek-model").value;
+      return {
+        llmProvider: $("#llm-provider").value,
         deepseekKey: $("#deepseek-key").value.trim(),
-        deepseekModel: $("#deepseek-model").value.trim(),
+        deepseekModel: selectedModel === "custom" ? $("#deepseek-model-custom").value.trim() : selectedModel,
+        deepseekBaseUrl: $("#deepseek-base-url").value.trim(),
         ttsVoice: $("#tts-voice").value,
         ttsRate: $("#tts-rate").value,
         asrProvider: $("#asr-provider").value,
         asrKey: $("#asr-key").value.trim(),
-      });
+      };
+    };
+    $("#save-settings").addEventListener("click", async () => {
+      await shengxiStore.saveSettings(collectSettings());
       toast("设置已保存");
+    });
+    // 服务商切换：模型选项 / Base URL 占位跟着变
+    $("#llm-provider").addEventListener("change", event => {
+      const provider = shengxiLLM.PROVIDERS[event.target.value] || shengxiLLM.PROVIDERS.deepseek;
+      const select = $("#deepseek-model");
+      select.innerHTML = provider.models.map(([value, label]) => `<option value="${value}">${label}</option>`).join("")
+        + `<option value="custom">自定义模型…</option>`;
+      $("#deepseek-base-url").placeholder = provider.baseUrl || "https://api.example.com/v1";
+      $("#provider-hint").textContent = event.target.value === "deepseek" ? "在 platform.deepseek.com 创建 Key，格式 sk- 开头。" : "填入对应服务商的 Key；Base URL 留空则用默认地址。";
+      $("#custom-model-field").hidden = true;
+    });
+    $("#deepseek-model").addEventListener("change", event => {
+      $("#custom-model-field").hidden = event.target.value !== "custom";
+      if (event.target.value === "custom") $("#deepseek-model-custom").focus();
+    });
+    $("#test-llm").addEventListener("click", async () => {
+      const line = $("#llm-test-line");
+      const text = $("span:last-child", line);
+      line.hidden = false;
+      text.textContent = "正在发送一条极短测试请求…";
+      try {
+        // 先保存当前表单再测（await，避免测到旧配置）
+        await shengxiStore.saveSettings(collectSettings());
+        const { text: reply } = await shengxiLLM.chat([{ role: "user", content: "只回复两个字：收到" }], { maxTokens: 20, temperature: 0 });
+        text.textContent = "连接正常，模型返回：" + reply.trim().slice(0, 40);
+      } catch (error) {
+        text.textContent = error.message;
+      }
     });
   }
 
