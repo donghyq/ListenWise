@@ -1,0 +1,15 @@
+{
+  "name": "声息 · 把材料变成可听的播客",
+  "short_name": "声息",
+  "description": "粘贴文章或上传音频，生成为你讲透的口播稿与音频。数据只存在本机。",
+  "start_url": "./",
+  "display": "standalone",
+  "background_color": "#f2ede1",
+  "theme_color": "#f2ede1",
+  "lang": "zh-CN",
+  "icons": [
+    { "src": "icons/icon-192.png", "sizes": "192x192", "type": "image/png" },
+    { "src": "icons/icon-512.png", "sizes": "512x512", "type": "image/png" },
+    { "src": "icons/icon-512.png", "sizes": "512x512", "type": "image/png", "purpose": "any maskable" }
+  ]
+}

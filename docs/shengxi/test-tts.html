@@ -1,0 +1,38 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1" />
+<title>TTS 验证</title>
+<style>
+  body { font-family: -apple-system, sans-serif; padding: 24px; background: #f2ede1; color: #2f2a1f; }
+  button { padding: 12px 20px; font-size: 16px; border-radius: 10px; border: 0; background: #4b5340; color: #fff; }
+  #log { white-space: pre-wrap; font-family: ui-monospace, monospace; font-size: 12px; background: #fff; padding: 12px; border-radius: 8px; margin-top: 16px; }
+</style>
+</head>
+<body>
+<h3>Edge TTS 浏览器端验证</h3>
+<button id="run">合成「你好，欢迎收听声息。」</button>
+<audio id="player" controls style="display:block;margin-top:16px;"></audio>
+<div id="log">点击按钮开始…</div>
+<script src="js/tts.js"></script>
+<script>
+  const log = message => { document.getElementById('log').textContent += '\n' + message; };
+  document.getElementById('run').addEventListener('click', async () => {
+    log('生成令牌…');
+    try {
+      const token = await shengxiTTS._internal.generateSecMsGec();
+      log('token=' + token.slice(0, 24) + '… len=' + token.length);
+    } catch (error) { log('token 失败：' + error.message); return; }
+    const started = Date.now();
+    try {
+      const blob = await shengxiTTS.synthesize('你好，欢迎收听声息。这是浏览器端合成的测试音频。', { voice: 'zh-CN-XiaoxiaoNeural' });
+      log(`合成成功：${blob.size} 字节，用时 ${Date.now() - started}ms`);
+      document.getElementById('player').src = URL.createObjectURL(blob);
+    } catch (error) {
+      log('合成失败：' + error.message);
+    }
+  });
+</script>
+</body>
+</html>
